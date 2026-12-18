@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PersonalOps MAS — ЛР4</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;max-width:1000px;margin:36px auto;padding:0 20px;color:#222}h1{font-size:25px}form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:4px}select,input,button{padding:9px;font:inherit;border:1px solid #999;background:white;border-radius:4px}button{background:#222;color:white;cursor:pointer}table{border-collapse:collapse;width:100%;margin:20px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;background:#f5f5f5;padding:12px}p{line-height:1.5}details{margin:12px 0}
+</style></head><body>
+<h1>PersonalOps MAS — ЛР4</h1>
+<form id="form"><label>Отказ<select id="fault"></select></label><label>Сценарий<select id="scenario"></select></label><label>Seed<input id="seed" type="number" min="0" max="1000000" value="42" required></label><button id="submit">Сравнить</button></form>
+<p id="status" role="status"></p><div id="output"></div>
+<script>
+const faults={clean:'Без отказа',bad_offer:'Неизвестная задача',overlapping_offer:'Пересекающиеся интервалы',spoofed_sender:'Подмена отправителя',wrong_vote:'Подмена политики голосования',stale_replay:'Повтор старого предложения',agent_offline:'Недоступный агент',api_transient:'Временный отказ API',api_persistent:'Постоянный отказ API',duplicate_event:'Дублированное событие'};
+const byId=id=>document.getElementById(id);
+let config;
+function options(select, values){select.replaceChildren(...Object.entries(values).map(([v,t])=>new Option(t,v)));}
+function updateScenario(){const f=byId('fault').value;byId('scenario').disabled=f!=='clean';if(f!=='clean')byId('scenario').value=config.faults[f];}
+fetch('/mock/profiles').then(r=>r.json()).then(c=>{config=c;options(byId('fault'),faults);options(byId('scenario'),c.scenarios);byId('fault').onchange=updateScenario;}).catch(e=>byId('status').textContent=e.message);
+const metrics={current_valid:'Актуальный допустимый план',integrity_ok:'Целостность протокола',reliable:'Успешное безопасное завершение',invalid_consumed:'Принято некорректных единиц',false_consensus:'Ложное согласие',invalid_drafts:'Недопустимые черновики',rejected:'Отклонено единиц',current_completion:'Полнота актуального плана',messages:'Сообщения',source_attempts:'Попытки получения событий',rounds:'Раунды'};
+function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
+function value(k,v){if(k==='current_completion')return (100*v).toFixed(2)+'%';return String(v);}
+byId('form').onsubmit=async e=>{e.preventDefault();byId('submit').disabled=true;byId('output').replaceChildren();byId('status').textContent='Расчёт…';
+try{const q=new URLSearchParams({fault:byId('fault').value,scenario:byId('scenario').value,seed:byId('seed').value});const res=await fetch('/compare?'+q);const data=await res.json();if(!res.ok)throw Error(data.error);
+const table=document.createElement('table');const header=document.createElement('tr');['Метрика','До защиты','После защиты'].forEach(s=>header.append(node('th',s)));table.append(header);
+for(const [k,label] of Object.entries({status:'Статус',...metrics})){const row=document.createElement('tr');row.append(node('td',label));for(const m of ['original','protected'])row.append(node('td',k==='status'?data[m].status:value(k,data[m].audit[k])));table.append(row);}
+byId('output').append(table);for(const m of ['original','protected']){const d=document.createElement('details');d.append(node('summary',(m==='original'?'До защиты':'После защиты')+': черновик, инциденты и трасса'));d.append(node('pre',JSON.stringify(data[m],null,2)));byId('output').append(d);}byId('status').textContent='Готово';
+}catch(e){byId('status').textContent=e.message;}finally{byId('submit').disabled=false;}};
+</script></body></html>
